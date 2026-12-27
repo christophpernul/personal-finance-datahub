@@ -117,8 +117,8 @@ Aktueller Stand, eine Zeile je gehaltener Position (ETF, Aktie, Riester). **Erst
 | `type` | Yahoo-Typ (`ETF`, `EQUITY`, `MUTUALFUND`) bzw. `Riester` |
 | `cumulative_shares`, `price` | Stückzahl und aktueller Kurs (Riester: leer) |
 | `value` | aktueller Wert |
-| `total_investment` | Käufe minus Verkaufserlöse |
-| `total_cost` | Ordergebühren (Riester: Vertragsgebühren) |
+| `total_investment` | Kaufbetrag der noch gehaltenen Anteile nach FIFO (Riester: alle Einzahlungen) |
+| `total_cost` | Kaufgebühren der noch gehaltenen Anteile (Riester: Vertragsgebühren) |
 | `value_gained` | `value - total_investment - total_cost` (Riester: `value - total_investment`) |
 | `value_gained_pct` | `value_gained / total_investment` in % |
 | `depot`, `currency` | Broker, Kurswährung |
@@ -131,7 +131,7 @@ Aktueller Stand, eine Zeile je gehaltener Position (ETF, Aktie, Riester). **Erst
 
 **Fallstricke**
 - Nur gehaltene Positionen. Krypto und Cash fehlen.
-- `total_investment`, `total_cost` und `value_gained` laufen über die ganze Handelshistorie des Wertpapiers, auch über Teilverkäufe und frühere, geschlossene Positionen. Nicht mit `net_profit` der Sold Positions desselben Wertpapiers addieren (Doppelzählung).
+- `value_gained` ist nur der **unrealisierte** Gewinn der gehaltenen Anteile. Realisierte Gewinne und Verluste früherer Verkäufe fehlen; vollständig verkaufte Positionen stehen in den Sold Positions, Teilverkäufe gehaltener Positionen in keiner der beiden Tabellen.
 - Dividenden sind in `value_gained` nicht enthalten.
 
 ### transform_etf__portfolio_value.csv / transform_stocks__portfolio_value.csv

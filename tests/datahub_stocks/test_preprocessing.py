@@ -22,6 +22,7 @@ from src.datahub_stocks.transform.preprocessing import (
     warn_unmatched_splits,
     build_portfolio_cashflows,
     current_depots,
+    calculate_fifo_cost_basis,
     calculate_portfolio_value,
     calculate_ter_costs,
     latest_savings_plan,
@@ -780,6 +781,89 @@ def test_calculate_ter_costs_values_each_held_month():
     assert result.loc["S", "ter_cost_to_date"] == 0.0  # no TER
 
 
+def _fifo_trades(rows):
+    """rows: (date, shares, total_investment, cost) of one security"""
+    trades = pd.DataFrame(rows, columns=["date", "shares", "total_investment", "cost"])
+    return trades.assign(date=pd.to_datetime(trades["date"]), isin="A")
+
+
+@pytest.mark.ut
+@pytest.mark.parametrize(
+    "rows, invested, cost",
+    [
+        pytest.param(
+            [
+                ("2024-03-01", -15.0, -300.0, 1.0),  # unsorted on purpose
+                ("2024-01-01", 10.0, 100.0, 1.0),
+                ("2024-02-01", 10.0, 200.0, 2.0),
+            ],
+            100.0,
+            1.0,
+            id="partial sell uses up the oldest shares",
+        ),
+        pytest.param(
+            [
+                ("2024-01-01", 10.0, 200.0, 1.0),
+                ("2024-02-01", 10.0, 100.0, 2.0),
+                ("2024-02-01", -10.0, -100.0, 1.0),
+            ],
+            100.0,
+            2.0,
+            id="same-day rebuy leaves the realised loss out",
+        ),
+        pytest.param(
+            [
+                ("2024-01-01", 10.0, 200.0, float("nan")),
+                ("2024-02-01", 4.0, 40.0, 0.0),
+                ("2024-02-01", -14.0, -140.0, 1.0),
+                ("2024-02-02", 5.0, 50.0, 1.0),
+            ],
+            50.0,
+            1.0,
+            id="sell beyond the holding takes the buys of the same day",
+        ),
+    ],
+)
+def test_calculate_fifo_cost_basis(rows, invested, cost, caplog):
+    result = calculate_fifo_cost_basis(_fifo_trades(rows)).set_index("isin")
+    assert result.loc["A", "total_investment"] == pytest.approx(invested)
+    assert result.loc["A", "total_cost"] == pytest.approx(cost)
+    assert not caplog.records
+
+
+@pytest.mark.ut
+def test_calculate_fifo_cost_basis_warns_about_shares_never_bought(caplog):
+    trades = _fifo_trades(
+        [("2024-01-01", 5.0, 50.0, 0.0), ("2024-02-01", -8.0, -80.0, 0.0)]
+    )
+    with caplog.at_level(logging.WARNING):
+        result = calculate_fifo_cost_basis(trades)
+    assert result["total_investment"].tolist() == [0.0]
+    assert "never bought" in caplog.text
+
+
+@pytest.mark.ut
+def test_calculate_portfolio_value_gain_excludes_realised_losses():
+    # Sold at a loss of 100 and rebought: only the rebuy counts
+    trades = _fifo_trades(
+        [
+            ("2024-01-01", 10.0, 200.0, 1.0),
+            ("2024-02-01", -10.0, -100.0, 1.0),
+            ("2024-02-01", 10.0, 100.0, 1.0),
+        ]
+    ).assign(depot="traderepublic")
+    shares = pd.DataFrame(
+        {"date": [pd.Timestamp("2024-02-29")], "isin": ["A"], "cumulative_shares": 10.0}
+    )
+    prices = pd.DataFrame({"isin": ["A"], "price": [12.0]})
+    master = pd.DataFrame({"isin": ["A"], "name": ["Fund A"]})
+    row = calculate_portfolio_value(shares, prices, master, trades).iloc[0]
+    assert row["total_investment"] == pytest.approx(100.0)
+    assert row["total_cost"] == pytest.approx(1.0)
+    assert row["value_gained"] == pytest.approx(19.0)
+    assert row["value_gained_pct"] == pytest.approx(19.0)
+
+
 @pytest.mark.ut
 def test_calculate_portfolio_value_passes_attributes_and_ter_costs():
     shares = pd.DataFrame(
@@ -805,6 +889,7 @@ def test_calculate_portfolio_value_passes_attributes_and_ter_costs():
     )
     trades = pd.DataFrame(
         {
+            "date": pd.to_datetime(["2024-01-02", "2024-01-02"]),
             "isin": ["A", "B"],
             "cost": [1.0, 1.0],
             "total_investment": [15.0, 18.0],
