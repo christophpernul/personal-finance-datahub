@@ -298,6 +298,9 @@ the yearly rate at which all these flows add up to zero, so it accounts for *whe
   orders still belongs to the closed position. Buying the security again opens a new position
   (`<isin>#2`, ...), so a sell-and-rebuy, e.g. to use the tax-free allowance, shows up as a sold
   position flagged `rebought`. Partial sells of positions still held are not listed.
+- Trades of one day count sells first, so buys of the day of the sale open the new position. Only
+  if the sale took more shares than were held before that day (e.g. a savings plan executed right
+  before it) do the buys needed to cover it belong to the sold position.
 - All trades count, rebalancing included; ETF mergers and stock splits are applied first.
 - **Costs**: the order costs of every buy and sell (whatever their sign in the sheets) plus the
   ongoing costs of the per-security cost report (`comdirect_costs_combined.csv`). A yearly cost
