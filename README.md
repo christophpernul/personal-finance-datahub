@@ -215,7 +215,8 @@ transactions, so both always agree.
 | --- | --- | --- |
 | Toshl categories | Toshl, tag → category via `toshl_tag_categorization.json` | EUR amount; the sign of each entry decides income or expense (a refund on an expense tag is an income) |
 | `Investment` | ETF buys/sells and non-holding stock trades | −buy amount, +sell proceeds |
-| `order_costs` | the same trades | −order fee of each trade |
+| `Aktien Investment` | buys/sells of individual stocks (`Art` = `Aktien`) | −buy amount, +sell proceeds |
+| `order_costs` | the ETF and stock trades above | −order fee of each trade |
 | `Investment` (rebalancing) | `Rebalancing` sheet | one row per month: sell proceeds − buy amounts − fees |
 | `Dividends` | `Dividends` sheets | each distribution received |
 | `Tagesgeld` / `Festgeld` | `Zinsen` sheet | each interest payment received, after tax (`Betrag` − `Steuer`; the tax is not booked as an expense) |
@@ -378,7 +379,7 @@ bookings found in other sources are entered.
 - **Cost credits**: a negative cost in the investment-cost report of comdirect in 2020 (e.g. for
   Gold) becomes a cost reduction. Cost months absent from the cashflow table are dropped (logged
   as a warning).
-- **Enrichment columns** (Investment, Dividends, interest, Riester, Investment Costs, rebalancing)
+- **Enrichment columns** (Investment, Aktien Investment, Dividends, interest, Riester, Investment Costs, rebalancing)
   are added *after* the tag→category step and are intentionally outside the toshl category mapping.
 - **Stocks carry no ISIN** and are identified by name; ETFs are identified by ISIN.
 - **Crypto cashflow** is the EUR moved between bank and exchanges, not the single trades. Toshl

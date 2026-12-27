@@ -85,19 +85,19 @@ def map_tags_to_categories(df: pd.DataFrame, tag_category_map: dict) -> pd.DataF
 
 
 def build_investment_transactions(investment_trades: pd.DataFrame) -> pd.DataFrame:
-    """Turns the individual ETF and non-portfolio stock trades into cashflow
-    transactions.
+    """Turns the individual ETF and stock trades into cashflow transactions.
 
     `total_investment` is positive for buys (money spent) and negative for sells
     (proceeds received), so negating it yields the cashflow sign convention
     directly: a buy becomes a negative outflow, a sell a positive inflow. Both
-    are booked under the `Investment` category. The order fees (`cost`, positive
+    are booked under the `category` of the trade (`Investment` for ETFs,
+    `Aktien Investment` for individual stocks). The order fees (`cost`, positive
     for buys and sells alike) are negated into their own `order_costs`
     transactions, keeping them separate from the invested amount."""
     investments = _build_transactions(
         investment_trades["date"],
-        "Investment",
-        "Investment",
+        investment_trades["category"],
+        investment_trades["category"],
         -investment_trades["total_investment"],
     )
     order_costs = _build_transactions(

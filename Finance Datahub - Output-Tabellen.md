@@ -69,18 +69,18 @@ Eine Zeile pro Buchung.
 
 **Ausgaben-Kategorien**
 - Konsum (Toshl): `Home`, `Lebensmittel`, `Restaurants`, `Fast Food & Sweets`, `Alcohol`, `non Alcoholics`, `Vacation`, `Transportation`, `Sports`, `Events & Leisure`, `Internet & Apps`, `Clothes & Health`, `Wohnungseinrichtung`, `Devices`, `Presents`, `Donations`, `Steuern & Gebühren`, `Kaution`
-- Vermögen und Anlagekosten: `Investment`, `order_costs`, `Investment Costs`, `Riester`, `Crypto`, `Stocks`
+- Vermögen und Anlagekosten: `Investment`, `Aktien Investment`, `order_costs`, `Investment Costs`, `Riester`, `Crypto`, `Stocks`
 
-**Einnahmen-Kategorien:** `Salary`, `Compensation`, `Present`, `Privatverkauf`, `Zuwendungen`, `Tax Compensation`, `Dividends`, `Tagesgeld`, `Festgeld`, `Investment`, `Investment Costs` (Gutschrift), `Crypto`
+**Einnahmen-Kategorien:** `Salary`, `Compensation`, `Present`, `Privatverkauf`, `Zuwendungen`, `Tax Compensation`, `Dividends`, `Tagesgeld`, `Festgeld`, `Investment`, `Aktien Investment`, `Investment Costs` (Gutschrift), `Crypto`
 
 Welche Toshl-Tags zu welcher Kategorie gehören, steht in `toshl_tag_categorization.json` im Repo.
 
 **Fallstricke**
 - `Investment` enthält ETF-Käufe und -Verkäufe, Trades ohne Bestand (z. B. Optionen), den monatlichen Rebalancing-Saldo (Tag `Rebalancing`) und Gewinne aus Toshl.
-- Käufe und Verkäufe von **Einzelaktien** aus der Trade-Tabelle stehen **nicht** in `Investment`. Die Kategorie `Stocks` stammt aus dem Toshl-Tag `equity purchase`.
+- Käufe und Verkäufe von **Einzelaktien** aus der Trade-Tabelle stehen in der eigenen Kategorie `Aktien Investment`, **nicht** in `Investment`. Ihre Ordergebühren stehen wie bei ETFs in `order_costs`. Die Kategorie `Stocks` stammt aus dem Toshl-Tag `equity purchase`.
 - `Crypto` ist nur das Geld zwischen Bank und Börse, nicht die einzelnen Trades.
 - Urlaubsbuchungen aus Toshl laufen unter dem Tag `vacation`.
-- Für Konsumausgaben oder eine Sparquote die Vermögenskategorien (`Investment`, `Crypto`, `Stocks`, `Riester`) getrennt betrachten.
+- Für Konsumausgaben oder eine Sparquote die Vermögenskategorien (`Investment`, `Aktien Investment`, `Crypto`, `Stocks`, `Riester`) getrennt betrachten.
 
 ### target_cashflow__incomes_monthly.csv / target_cashflow__expenses_monthly.csv
 Dieselben Buchungen je Monat summiert, **Wide-Format**: `date` plus eine Spalte pro Kategorie. Kategorien mit Gesamtsumme 0 fehlen, Monate ohne jede Buchung ebenfalls. Toshl-Daten beginnen 2019; ältere Zeilen stammen aus anderen Quellen (Krypto ab Ende 2017).
