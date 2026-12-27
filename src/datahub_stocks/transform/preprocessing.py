@@ -898,6 +898,68 @@ def calculate_ter_costs(
     )
 
 
+def _take_oldest(lots: list[list[float]], shares: float) -> float:
+    """Removes up to `shares` from the oldest `lots` ([shares, amount, cost]) in
+    place, each lot giving up its amount and cost pro rata. Returns the shares
+    the lots could not cover."""
+    while lots and shares > 0:
+        lot = lots[0]
+        if lot[0] <= shares:
+            shares -= lot[0]
+            lots.pop(0)
+        else:
+            kept = 1 - shares / lot[0]
+            lots[0] = [value * kept for value in lot]
+            shares = 0.0
+    return shares
+
+
+def calculate_fifo_cost_basis(trades: pd.DataFrame) -> pd.DataFrame:
+    """What the shares still held were bought for, per security (first in, first
+    out): every sell uses up the oldest shares, so gains and losses realised by
+    earlier sells don't end up in the cost basis of the rest.
+
+    Trades of one day are taken sells first, so a sell-and-rebuy sells the old
+    shares. Only what a sell takes beyond the shares held before that day comes
+    out of the buys of the same day.
+
+    `trades` are all trades after mergers and splits [date, isin, shares,
+    total_investment, cost], with `shares` negative for sells. Returns
+    [isin, total_investment, total_cost]: the buy amounts and the order fees of
+    the shares held."""
+    rows = []
+    for isin, own in trades.groupby("isin"):
+        lots: list[list[float]] = []
+        # Fractional shares never add up exactly, so only report real gaps
+        rounding = 0.01 * own["shares"].clip(lower=0).sum()
+        for date, day in own.groupby(own["date"].dt.normalize()):
+            bought = day[day["shares"] > 0]
+            new_lots = [
+                list(lot)
+                for lot in zip(
+                    bought["shares"],
+                    bought["total_investment"],
+                    bought["cost"].fillna(0.0),
+                )
+            ]
+            sold = -day.loc[day["shares"] < 0, "shares"].sum()
+            missing = _take_oldest(new_lots, _take_oldest(lots, sold))
+            if missing > rounding:
+                logger.warning(
+                    f"{isin}: {missing:.4f} of {sold:.4f} shares sold on "
+                    f"{date:%Y-%m-%d} were never bought"
+                )
+            lots += new_lots
+        rows.append(
+            {
+                "isin": isin,
+                "total_investment": sum(lot[1] for lot in lots),
+                "total_cost": sum(lot[2] for lot in lots),
+            }
+        )
+    return pd.DataFrame(rows, columns=["isin", "total_investment", "total_cost"])
+
+
 def calculate_portfolio_value(
     shares: pd.DataFrame,
     prices: pd.DataFrame,
@@ -906,18 +968,15 @@ def calculate_portfolio_value(
     ter_costs: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
     """Joins the latest cumulative holdings with current prices and master data,
-    and computes gain/loss against the total invested cost per position.
+    and computes the unrealised gain/loss of the shares held against their FIFO
+    cost basis and buy fees (see :func:`calculate_fifo_cost_basis`).
 
     The master-data attributes (``POSITION_ATTRIBUTE_COLUMNS``) are passed on,
     and ``ter_costs`` (see :func:`calculate_ter_costs`) adds the estimated
     ongoing costs so far as ``ter_cost_to_date`` (0 without it)."""
     latest_date = shares["date"].max()
     current_holdings = shares[shares["date"] == latest_date].copy()
-    total_costs = (
-        portfolio.groupby("isin", as_index=False)[["cost", "total_investment"]]
-        .sum()
-        .rename(columns={"cost": "total_cost"})
-    )
+    cost_basis = calculate_fifo_cost_basis(portfolio)
     master = master_data.reindex(
         columns=[
             "isin",
@@ -931,7 +990,7 @@ def calculate_portfolio_value(
     master["ter"] = pd.to_numeric(master["ter"], errors="coerce")
     result = current_holdings.merge(master, on="isin", how="left")
     result = result.merge(prices[["isin", "price"]], on="isin", how="left")
-    result = result.merge(total_costs, on="isin", how="left")
+    result = result.merge(cost_basis, on="isin", how="left")
     result = result.merge(current_depots(portfolio), on="isin", how="left")
     if ter_costs is not None:
         result = result.merge(ter_costs, on="isin", how="left")

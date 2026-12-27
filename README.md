@@ -230,9 +230,12 @@ transactions, so both always agree.
   included) after mergers and splits; the latest month gives the shares held now. `date` of a
   position is that month (the month of the last trade), not the price date.
 - **Value** = shares held × current price (Yahoo, latest close).
-- **Invested** (`total_investment`) = sum of buy amounts − sum of sell proceeds of the security,
-  **costs** (`total_cost`) = sum of its order fees.
-- **Gain** (`value_gained`) = value − invested − costs, `value_gained_pct` = gain / invested.
+- **Invested** (`total_investment`) = what the shares still held were bought for, first in, first
+  out (FIFO): every sell uses up the oldest shares. Trades of one day count sells first; only what
+  a sell takes beyond the shares held before that day comes out of the same day's buys.
+  **Costs** (`total_cost`) = order fees of those buys.
+- **Gain** (`value_gained`) = value − invested − costs, `value_gained_pct` = gain / invested. This is
+  the *unrealised* gain; what earlier sells gained or lost is not included.
 - **Depot**: the broker(s) holding more than 1 % of the shares, largest first.
 - **Attributes**: `ter`, `region`, `distribution`, `replication` and `etf_type` are copied from
   the master data (stocks: `ter` and `region` only).
@@ -295,6 +298,9 @@ the yearly rate at which all these flows add up to zero, so it accounts for *whe
   orders still belongs to the closed position. Buying the security again opens a new position
   (`<isin>#2`, ...), so a sell-and-rebuy, e.g. to use the tax-free allowance, shows up as a sold
   position flagged `rebought`. Partial sells of positions still held are not listed.
+- Trades of one day count sells first, so buys of the day of the sale open the new position. Only
+  if the sale took more shares than were held before that day (e.g. a savings plan executed right
+  before it) do the buys needed to cover it belong to the sold position.
 - All trades count, rebalancing included; ETF mergers and stock splits are applied first.
 - **Costs**: the order costs of every buy and sell (whatever their sign in the sheets) plus the
   ongoing costs of the per-security cost report (`comdirect_costs_combined.csv`). A yearly cost

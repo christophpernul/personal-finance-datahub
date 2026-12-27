@@ -68,6 +68,38 @@ def test_assign_positions_takes_sells_before_buys_of_the_same_day(trades):
 
 
 @pytest.mark.ut
+def test_assign_positions_keeps_buys_sold_the_same_day_in_the_old_position():
+    # One savings plan execution, booked in two rows, right before everything was
+    # sold; the rebuy came a day later
+    trades = _trades(
+        [
+            ("2023-01-10", "A", "buy", 100.0, 1000.0, 0.0),
+            ("2023-12-04", "A", "sell", -120.0, -1500.0, 1.0),
+            ("2023-12-04", "A", "buy", 5.0, 60.0, 0.0),
+            ("2023-12-04", "A", "buy", 15.0, 180.0, 0.0),
+            ("2023-12-05", "A", "buy", 120.0, 1500.0, 1.0),
+        ]
+    )
+    result = assign_positions(trades)
+    assert result["position_no"].tolist() == [1, 1, 1, 1, 2]
+    assert result["closes_position"].tolist() == [False, False, False, True, False]
+
+
+@pytest.mark.ut
+def test_assign_positions_ignores_rounding_gaps_of_a_same_day_rebuy():
+    trades = _trades(
+        [
+            ("2023-01-10", "A", "buy", 100.0, 1000.0, 0.0),
+            ("2023-12-04", "A", "buy", 100.0, 1000.0, 0.0),
+            ("2023-12-04", "A", "sell", -100.1, -1000.0, 0.0),
+        ]
+    )
+    result = assign_positions(trades)
+    assert result["trade_type"].tolist() == ["buy", "sell", "buy"]
+    assert result["position_no"].tolist() == [1, 1, 2]
+
+
+@pytest.mark.ut
 def test_assign_positions_ids_combine_isin_and_number(trades):
     ids = set(assign_positions(trades)["position_id"])
     assert ids == {"A#1", "A#2", "B#1", "C#1", "C#2"}

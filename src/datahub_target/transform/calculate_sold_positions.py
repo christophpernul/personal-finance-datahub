@@ -67,6 +67,30 @@ SOLD_POSITION_COLUMNS = [
 FLOW_COLUMNS = ["position_id", "date", "type", "amount"]
 
 
+def _buys_sold_the_same_day(trades: pd.DataFrame, tolerance: float) -> pd.Series:
+    """Marks the buys that a sell of the same day must have included: together
+    the day's sells take more shares than were held before that day (e.g. a
+    savings plan executed right before everything is sold). As many of the day's
+    buys as needed to cover the gap are marked, in the order of `trades`. Gaps
+    of at most `tolerance` of the most shares held so far are rounding.
+
+    Expects a unique index; returns a bool Series aligned with `trades`."""
+    marked = pd.Series(False, index=trades.index)
+    for _, own in trades.groupby("isin", sort=False):
+        held, peak = 0.0, 0.0
+        for _, day in own.groupby(own["date"].dt.normalize()):
+            is_buy = day["trade_type"] == "buy"
+            missing = -day.loc[~is_buy, "shares"].sum() - held
+            for row, bought in day.loc[is_buy, "shares"].items():
+                if missing <= tolerance * peak:
+                    break
+                marked[row] = True
+                missing -= bought
+            held += day["shares"].sum()
+            peak = max(peak, held)
+    return marked
+
+
 def assign_positions(
     trades: pd.DataFrame, tolerance: float = CLOSE_TOLERANCE
 ) -> pd.DataFrame:
@@ -84,12 +108,16 @@ def assign_positions(
     Returns the trades with `position_no` (1, 2, ... per isin), `position_id`
     (``<isin>#<position_no>``) and `closes_position` (True on the closing sell).
     Trades of one day are taken sells first: when a day both sells and buys a
-    security, the sells end the old position and the buys open a new one.
+    security, the sells end the old position and the buys open a new one. Only
+    buys whose shares were sold that same day (see `_buys_sold_the_same_day`)
+    come before the sells and belong to the old position.
     """
-    trades = trades.copy()
-    trades["_buy_last"] = trades["trade_type"] == "buy"
-    trades = trades.sort_values(["isin", "date", "_buy_last"], kind="stable").drop(
-        columns="_buy_last"
+    trades = trades.reset_index(drop=True)
+    # Order within a day: buys sold the same day, sells, all other buys
+    trades["_day_order"] = np.where(trades["trade_type"] == "buy", 2, 1)
+    trades.loc[_buys_sold_the_same_day(trades, tolerance), "_day_order"] = 0
+    trades = trades.sort_values(["isin", "date", "_day_order"], kind="stable").drop(
+        columns="_day_order"
     )
 
     position_no = np.zeros(len(trades), dtype=int)
