@@ -45,6 +45,11 @@ MANUAL_ACTIONS = {
     MANUAL_ACTION_TOSHL_EXCLUSION,
 }
 
+# --- Cashflow categories of the investment trades ---
+CATEGORY_INVESTMENT = "Investment"
+# Buys and sells of individual stocks, kept apart from the ETF trades
+CATEGORY_STOCK_INVESTMENT = "Aktien Investment"
+
 # --- Stocks / ETF: source stage ---
 PATH_STOCKS_TRADES = STOCKS_INPUT_DIR / "source_stocks_portfolio_trades.ods"
 # Individual (single) stock trades, e.g. Coca Cola, Nvidia. Same sheet layout as

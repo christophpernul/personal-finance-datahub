@@ -46,6 +46,8 @@ from datahub_stocks.extract.extract_master_data import (
 )
 
 from constants import (
+    CATEGORY_INVESTMENT,
+    CATEGORY_STOCK_INVESTMENT,
     PATH_STOCKS_TRADES,
     PATH_SINGLE_STOCKS_TRADES,
     PATH_STOCKS_MASTER_DATA,
@@ -260,10 +262,10 @@ def run_stocks():
     save_data(stock_shares, PATH_STOCKS_SHARES_MONTHLY)
     logger.info("Monthly stock share holdings computed and saved!")
 
-    # Cashflow-relevant investment transactions: the regular ETF trades plus the
-    # non-portfolio stock trades (e.g. the expired Put Option), which are booked
-    # as a plain investment expense rather than as a holding. Rebalancing trades
-    # are excluded; only their monthly net is booked (see below).
+    # Investment transactions of the ETF category: the regular ETF trades plus
+    # the non-portfolio stock trades (e.g. the expired Put Option), which are
+    # booked as a plain investment expense rather than as a holding. Rebalancing
+    # trades are excluded; only their monthly net is booked (see below).
     investment_trades = pd.concat(
         [etf_portfolio, stock_non_portfolio], ignore_index=True
     )
@@ -272,6 +274,16 @@ def run_stocks():
     monthly_investments = aggregate_monthly_investments(investment_trades)
     save_data(monthly_investments, PATH_ETF_MONTHLY_INVESTMENTS)
     logger.info("Monthly investments and order costs computed and saved!")
+
+    # All trades booked in the cashflow, each with its category: the individual
+    # stock trades get a category of their own next to the trades above.
+    cashflow_trades = pd.concat(
+        [
+            investment_trades.assign(category=CATEGORY_INVESTMENT),
+            stock_portfolio.assign(category=CATEGORY_STOCK_INVESTMENT),
+        ],
+        ignore_index=True,
+    )
 
     # Monthly net rebalancing cashflow (sell proceeds - buy spend - order fees),
     # split into an expense/income column and booked separately from the gross
@@ -392,7 +404,7 @@ def run_stocks():
     # cashflow (the sells fund the buys).
     return (
         portfolio_value,
-        investment_trades,
+        cashflow_trades,
         dividends,
         monthly_rebalancing,
         interest,

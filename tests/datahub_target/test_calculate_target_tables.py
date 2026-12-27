@@ -75,6 +75,7 @@ def investment_trades():
             "total_investment": [175.0, -50.0, 400.0],
             "cost": [2.0, 0.0, 1.5],
             "trade_type": ["buy", "sell", "buy"],
+            "category": ["Investment"] * 3,
         }
     )
 
@@ -101,6 +102,24 @@ def test_build_investment_transactions_book_order_costs_separately(investment_tr
     # order fees are negated, and the fee-free sell produces no row at all
     assert order_costs["amount"].tolist() == [-2.0, -1.5]
     assert (order_costs["category"] == "order_costs").all()
+
+
+@pytest.mark.ut
+def test_build_investment_transactions_keep_stock_category(investment_trades):
+    # individual stocks: a buy and a sell, followed by an ETF buy
+    investment_trades["category"] = [
+        "Aktien Investment",
+        "Aktien Investment",
+        "Investment",
+    ]
+    result = build_investment_transactions(investment_trades)
+    stocks = result[result["category"] == "Aktien Investment"]
+    assert stocks["amount"].tolist() == [-175.0, 50.0]
+    assert (stocks["tag"] == "Aktien Investment").all()
+    assert result.loc[result["category"] == "Investment", "amount"].tolist() == [-400.0]
+    # the fees of stock and ETF trades share the order_costs category
+    order_costs = result[result["category"] == "order_costs"]
+    assert order_costs["amount"].tolist() == [-2.0, -1.5]
 
 
 @pytest.fixture
