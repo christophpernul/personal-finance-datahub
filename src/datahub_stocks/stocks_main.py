@@ -16,6 +16,8 @@ from datahub_stocks.transform.preprocessing import (
     preprocess_rebalancing,
     apply_mergers,
     apply_splits,
+    rebase_prices_for_splits,
+    warn_unmatched_splits,
     aggregate_monthly_shares,
     aggregate_monthly_investments,
     aggregate_monthly_rebalancing,
@@ -121,9 +123,13 @@ def run_stocks():
     stock_non_portfolio = stock_trades[stock_trades["type"] != "Aktien"].copy()
     logger.info("Individual stock trades loaded!")
 
-    # Stock splits (e.g. Tesla 1-to-3 on 25.8.2022): shares bought before the
-    # split date are re-based into post-split units.
+    # Stock and ETF splits (e.g. Tesla 1-to-3 on 25.8.2022): shares bought before
+    # the split date are re-based into post-split units.
     stock_splits = preprocess_splits(load_data(PATH_STOCK_SPLITS, file_type="excel"))
+    warn_unmatched_splits(
+        stock_splits,
+        pd.concat([etf_portfolio, etf_rebalancing, stock_portfolio], ignore_index=True),
+    )
     logger.info("Stock splits loaded!")
 
     # Received dividends: ETF distributions and individual stock dividends,
@@ -204,6 +210,9 @@ def run_stocks():
     etf_historic_prices = extract_historic_etf_prices(
         etfs=master_data[["isin", "symbol", "currency"]].dropna(subset=["symbol"]),
     )
+    etf_historic_prices = rebase_prices_for_splits(
+        etf_historic_prices, stock_splits, etf_portfolio
+    )
     save_data(
         data=etf_historic_prices,
         filepath=PATH_ETF_PRICE_HISTORIC,
@@ -227,6 +236,8 @@ def run_stocks():
     # The rebalancing trades move real shares, so they are folded into the
     # holdings (and the portfolio value / cost basis below), but not into the
     # gross monthly investments.
+    etf_portfolio = apply_splits(etf_portfolio, stock_splits)
+    etf_rebalancing = apply_splits(etf_rebalancing, stock_splits)
     etf_portfolio = apply_mergers(etf_portfolio, etf_mergers)
     etf_rebalancing = apply_mergers(etf_rebalancing, etf_mergers)
     etf_holdings = pd.concat([etf_portfolio, etf_rebalancing], ignore_index=True)

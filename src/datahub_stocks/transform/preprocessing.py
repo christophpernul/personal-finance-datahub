@@ -2,6 +2,7 @@
 
 import logging
 
+import numpy as np
 import pandas as pd
 
 from utils.datacleaning import convert_columns_to_timestamp, strip_vals
@@ -501,6 +502,66 @@ def apply_splits(portfolio: pd.DataFrame, splits: pd.DataFrame) -> pd.DataFrame:
         if not mask.any():
             continue
         result.loc[mask, "shares"] = result.loc[mask, "shares"] * ratio
+    return result
+
+
+def warn_unmatched_splits(splits: pd.DataFrame, trades: pd.DataFrame) -> None:
+    """Warns about splits whose name matches no trade (e.g. a typo), since they
+    change nothing."""
+    for name in splits.loc[~splits["name"].isin(trades["name"]), "name"]:
+        logger.warning(f"Split of '{name}' is ignored: no trade has this name!")
+
+
+# Below this ratio (or above its inverse) a normal monthly price change can look
+# like a split, so re-based prices should be checked by hand
+SMALL_SPLIT_RATIO = 1.5
+
+
+def rebase_prices_for_splits(
+    prices: pd.DataFrame, splits: pd.DataFrame, trades: pd.DataFrame
+) -> pd.DataFrame:
+    """Re-bases monthly prices from before a split into post-split units, to
+    match the share counts of :func:`apply_splits`.
+
+    Yahoo adjusts its history for splits, but not always completely: months
+    before a split can still hold the old price. So going back in time from the
+    month of the split, a price is divided by the split ratio only if that
+    brings it closer to the price of the following month.
+
+    prices: [date, isin, price]; trades: supplies the ISINs of the split names."""
+    result = prices.copy()
+    months = _to_month(result["date"])
+    for _, split in splits.iterrows():
+        ratio = split["split_to"] / split["split_from"]
+        isins = trades.loc[trades["name"] == split["name"], "isin"].unique()
+        for isin in isins:
+            history = months[result["isin"] == isin].sort_values(ascending=False)
+            following = None
+            rebased = []
+            for idx, month in history.items():
+                price = result.at[idx, "price"]
+                if following is not None and month < split["date"].to_period("M"):
+                    jump = np.log(price / following)
+                    if abs(jump - np.log(ratio)) < abs(jump):
+                        price = price / ratio
+                        result.at[idx, "price"] = price
+                        rebased.append(month)
+                following = price
+            if not rebased:
+                continue
+            message = (
+                f"{len(rebased)} monthly prices of '{split['name']}' ({isin}) from "
+                f"{min(rebased)} to {max(rebased)} were not adjusted for the split "
+                f"{split['split_from']:g}:{split['split_to']:g}, divided them by "
+                f"{ratio:g}"
+            )
+            if 1 / SMALL_SPLIT_RATIO < ratio < SMALL_SPLIT_RATIO:
+                logger.warning(
+                    f"{message}. The ratio is small, so this can be a normal price "
+                    "change: please check!"
+                )
+            else:
+                logger.info(message)
     return result
 
 

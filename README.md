@@ -151,7 +151,8 @@ pure investment expense.
   `date`, `stocks_old`, `stocks_new`: an ETF replaced by another; trades, dividends and costs of
   the old ISIN move to the new one, shares × `stocks_new / stocks_old`.
 - **`stocks/source_stock_splits.ods`** — `name`, `date`, `split_from`, `split_to`: shares bought
-  before `date` × `split_to / split_from` (Tesla 1→3: `1`, `3`).
+  before `date` × `split_to / split_from` (Tesla 1→3: `1`, `3`). Applies to stocks and ETFs;
+  `name` spelled as in the trade sheets (the run logs a warning if no trade has this name).
 - **`stocks/comdirect_costs_combined.csv`** — comma-separated, dot decimals:
   `Datum,Kosten,Anbieter,Kommentar,Name,ISIN,Note`. Costs as positive amounts (comdirect yearly
   Wertpapierkosten/Depotentgelt per security, Trade Republic fees); a credit is negative. Rows with
