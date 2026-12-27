@@ -1,3 +1,5 @@
+import logging
+
 import pandas as pd
 import pytest
 
@@ -16,6 +18,8 @@ from src.datahub_stocks.transform.preprocessing import (
     preprocess_rebalancing,
     combine_portfolio_values,
     apply_splits,
+    rebase_prices_for_splits,
+    warn_unmatched_splits,
     build_portfolio_cashflows,
     current_depots,
     calculate_portfolio_value,
@@ -487,6 +491,81 @@ def test_apply_splits_rebases_only_pre_split_shares(tesla_portfolio, tesla_split
     assert shares_by_date[pd.Timestamp("2022-12-12")] == 3.0
     # net current holding after the split is 3 shares
     assert result["shares"].sum() == 3.0
+
+
+@pytest.mark.ut
+@pytest.mark.parametrize(
+    "yahoo_prices",
+    [
+        [240.0, 300.0, 5.0, 4.0],  # history before the split not adjusted
+        [240.0, 5.0, 5.0, 4.0],  # adjusted only for the last month before it
+        [4.0, 5.0, 5.0, 4.0],  # completely adjusted
+    ],
+)
+def test_rebase_prices_for_splits_only_changes_unadjusted_prices(yahoo_prices):
+    dates = ["2026-09-01", "2026-10-01", "2026-11-01", "2026-12-01"]
+    prices = pd.DataFrame(
+        {
+            "date": pd.to_datetime(dates * 2),
+            "isin": ["SPLIT"] * 4 + ["OTHER"] * 4,
+            "price": yahoo_prices + [300.0, 300.0, 5.0, 5.0],
+        }
+    )
+    splits = pd.DataFrame(
+        {
+            "name": ["ETF A"],
+            "date": pd.to_datetime(["2026-11-23"]),
+            "split_from": [1],
+            "split_to": [60],
+        }
+    )
+    trades = pd.DataFrame({"name": ["ETF A", "ETF B"], "isin": ["SPLIT", "OTHER"]})
+    result = rebase_prices_for_splits(prices, splits, trades)
+    assert result.loc[result["isin"] == "SPLIT", "price"].tolist() == pytest.approx(
+        [4.0, 5.0, 5.0, 4.0]
+    )
+    assert result.loc[result["isin"] == "OTHER", "price"].tolist() == [300, 300, 5, 5]
+
+
+@pytest.mark.ut
+@pytest.mark.parametrize(
+    "split_to, old_price, expected_levels",
+    [
+        (60, 300.0, [logging.INFO]),
+        (1.1, 5.5, [logging.WARNING]),  # could be a normal price change
+        (60, 5.0, []),  # already adjusted
+    ],
+)
+def test_rebase_prices_for_splits_logs_changes(
+    caplog, split_to, old_price, expected_levels
+):
+    prices = pd.DataFrame(
+        {
+            "date": pd.to_datetime(["2026-10-01", "2026-11-01"]),
+            "isin": ["SPLIT", "SPLIT"],
+            "price": [old_price, 5.0],
+        }
+    )
+    splits = pd.DataFrame(
+        {
+            "name": ["ETF A"],
+            "date": pd.to_datetime(["2026-11-23"]),
+            "split_from": [1],
+            "split_to": [split_to],
+        }
+    )
+    trades = pd.DataFrame({"name": ["ETF A"], "isin": ["SPLIT"]})
+    with caplog.at_level(logging.INFO):
+        rebase_prices_for_splits(prices, splits, trades)
+    assert [record.levelno for record in caplog.records] == expected_levels
+
+
+@pytest.mark.ut
+def test_warn_unmatched_splits(caplog, tesla_portfolio, tesla_split):
+    warn_unmatched_splits(tesla_split, tesla_portfolio)
+    assert not caplog.records
+    warn_unmatched_splits(tesla_split.assign(name="Telsa"), tesla_portfolio)
+    assert "Telsa" in caplog.text
 
 
 @pytest.fixture
